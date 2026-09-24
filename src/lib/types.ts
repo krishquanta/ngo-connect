@@ -22,7 +22,8 @@ export type BadgeType =
 
 export interface Profile {
   id: string
-  phone: string | null
+  email?: string | null
+  phone?: string | null
   name: string
   username: string
   avatar_url: string | null

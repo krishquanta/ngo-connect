@@ -1,0 +1,17 @@
+{
+  "name": "NGOConnect",
+  "short_name": "NGOConnect",
+  "description": "Clean streets. Real people. Real impact.",
+  "start_url": "/home",
+  "display": "standalone",
+  "background_color": "#F5F4F0",
+  "theme_color": "#F5F4F0",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
