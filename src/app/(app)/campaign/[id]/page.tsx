@@ -4,12 +4,11 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
-import { MapPin, Calendar, Users, Share2, MessageCircle, ArrowLeft, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react'
+import { MapPin, Calendar, Users, Share2, MessageCircle, ArrowLeft } from 'lucide-react'
 import { StatusBadge } from '@/components/ui/Badge'
 import { AvatarGroup } from '@/components/ui/Avatar'
 import Avatar from '@/components/ui/Avatar'
 import Button from '@/components/ui/Button'
-import PageHeader from '@/components/layout/PageHeader'
 import ConsentModal from '@/components/campaign/ConsentModal'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/auth-context'
@@ -26,28 +25,29 @@ export default function CampaignDetailPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const { user, refreshProfile } = useAuth()
-  const initialStoreCamp = useNGOStore.getState().campaigns.find(c => c.id === id) || null
+  const initialStoreCamp = useNGOStore((s) => s.campaigns.find(c => c.id === id) || null)
 
-  const [campaign, setCampaign] = useState<Campaign | null>(initialStoreCamp)
+  const [remoteCampaign, setRemoteCampaign] = useState<Campaign | null>(null)
   const [members, setMembers] = useState<(CampaignMember & { profile: Profile })[]>([])
   const [loading, setLoading] = useState(!initialStoreCamp && isSupabaseConfigured)
   const [joinLoading, setJoinLoading] = useState(false)
   const [showConsent, setShowConsent] = useState(false)
-  const [isMember, setIsMember] = useState(Boolean(initialStoreCamp?.is_member))
+  const [remoteIsMember, setRemoteIsMember] = useState<boolean | null>(null)
   const [activePhotoIdx, setActivePhotoIdx] = useState(0)
 
-  useEffect(() => {
-    const storeCamp = useNGOStore.getState().campaigns.find(c => c.id === id)
-    if (storeCamp) {
-      setCampaign(storeCamp)
-      setIsMember(Boolean(storeCamp.is_member))
-      setLoading(false)
-    }
+  const campaign = remoteCampaign ?? initialStoreCamp
+  const isMember = remoteIsMember ?? Boolean(initialStoreCamp?.is_member)
 
-    if (!isSupabaseConfigured) {
-      setLoading(false)
-      return
-    }
+  const setCampaign: React.Dispatch<React.SetStateAction<Campaign | null>> = (updater) => {
+    setRemoteCampaign((prev) => {
+      const base = prev ?? initialStoreCamp
+      return typeof updater === 'function' ? updater(base) : updater
+    })
+  }
+  const setIsMember = (val: boolean) => setRemoteIsMember(val)
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return
 
     let active = true
     const fetchData = async () => {
@@ -58,10 +58,11 @@ export default function CampaignDetailPage() {
           supabase.from('campaign_members').select('*, profile:profiles(*)').eq('campaign_id', id),
         ])
         if (!active) return
-        if (c) setCampaign(c as any)
+        if (c) setRemoteCampaign(c as unknown as Campaign)
         if (m) {
-          setMembers(m as any)
-          setIsMember(m.some((mb: any) => mb.user_id === user?.id))
+          const typedMembers = m as unknown as (CampaignMember & { profile: Profile })[]
+          setMembers(typedMembers)
+          setRemoteIsMember(typedMembers.some((mb) => mb.user_id === user?.id))
         }
       } catch {
         // Store fallback active

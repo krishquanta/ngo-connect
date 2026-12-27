@@ -17,7 +17,7 @@ export function StatusBadge({ status }: { status: CampaignStatus }) {
   )
 }
 
-export function RankBadge({ rank, emoji, label }: { rank: string; emoji: string; label: string }) {
+export function RankBadge({ emoji, label }: { rank?: string; emoji: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1 bg-[#E8E6E1] px-3 py-1.5 rounded-full text-xs font-semibold text-[#1A1A1A]">
       {emoji} {label}

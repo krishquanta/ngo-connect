@@ -24,7 +24,7 @@ export default function ConsentModal({ open, onClose, onConfirm, loading, campai
     <Modal open={open} onClose={onClose}>
       <div className="space-y-6">
         <div>
-          <h2 className="text-xl font-black text-[#1A1A1A]">You're in! ✊</h2>
+          <h2 className="text-xl font-black text-[#1A1A1A]">You&apos;re in! ✊</h2>
           <p className="text-sm text-[#9A9894] mt-1">By joining <strong className="text-[#1A1A1A]">{campaignTitle}</strong>, you agree to:</p>
         </div>
         <div className="space-y-3">
@@ -37,7 +37,7 @@ export default function ConsentModal({ open, onClose, onConfirm, loading, campai
         </div>
         <div className="space-y-2">
           <Button variant="sage" size="lg" fullWidth loading={loading} onClick={onConfirm}>
-            I'm In ✊
+            I&apos;m In ✊
           </Button>
           <Button variant="ghost" size="md" fullWidth onClick={onClose}>
             Maybe later

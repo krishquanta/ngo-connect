@@ -18,10 +18,8 @@ export default function OTPPage() {
   const refs = useRef<(HTMLInputElement | null)[]>([])
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedEmail = sessionStorage.getItem('otp_email') || 'volunteer@example.com'
-      setEmail(savedEmail)
-    }
+    const savedEmail = sessionStorage.getItem('otp_email') || 'volunteer@example.com'
+    queueMicrotask(() => setEmail(savedEmail))
   }, [])
 
   useEffect(() => {

@@ -2,7 +2,6 @@ import { create } from 'zustand'
 import { Campaign, Profile, Message, CampaignResult, Badge } from './types'
 import {
   DEMO_USER,
-  DEMO_PROFILES,
   INITIAL_CAMPAIGNS,
   INITIAL_MESSAGES,
   INITIAL_RESULTS,

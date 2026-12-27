@@ -3,7 +3,7 @@
 import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
-import { Camera, Upload, MapPin, Calendar, Users, Check } from 'lucide-react'
+import { Camera, Upload, MapPin, Calendar, Users } from 'lucide-react'
 import PageHeader from '@/components/layout/PageHeader'
 import Button from '@/components/ui/Button'
 import { Input, Textarea } from '@/components/ui/Input'

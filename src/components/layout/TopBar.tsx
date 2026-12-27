@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Bell, Home, Map, Trophy, Plus, Sparkles } from 'lucide-react'
+import { Bell, Home, Map, Trophy, Plus } from 'lucide-react'
 import { useAuth } from '@/lib/auth-context'
 import Avatar from '@/components/ui/Avatar'
 import { RANKS } from '@/lib/constants'

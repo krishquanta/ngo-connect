@@ -3,18 +3,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Image from 'next/image'
-import { Camera, Trophy, Users, MapPin, Share2, Sparkles, CheckCircle2 } from 'lucide-react'
+import { Camera, Users, MapPin, Share2, Sparkles } from 'lucide-react'
 import PageHeader from '@/components/layout/PageHeader'
 import Button from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/Input'
-import { AvatarGroup } from '@/components/ui/Avatar'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/auth-context'
 import { useNGOStore } from '@/lib/store'
-import { formatCampaignTime } from '@/lib/utils'
 import { showXPToast } from '@/components/gamification/XPToast'
 import { XP_EVENTS } from '@/lib/constants'
-import type { Campaign, CampaignResult, Profile } from '@/lib/types'
+import type { Campaign, CampaignResult } from '@/lib/types'
 import toast from 'react-hot-toast'
 
 export default function ResultPage() {
@@ -26,30 +24,21 @@ export default function ResultPage() {
   const storeCampaigns = useNGOStore((s) => s.campaigns)
   const storeResults = useNGOStore((s) => s.results)
   const storeCompleteCampaign = useNGOStore((s) => s.completeCampaign)
-  const storeUser = useNGOStore((s) => s.currentUser)
 
   const initialCamp = storeCampaigns.find((c) => c.id === id) || null
-  const initialRes = storeResults[id] || null
+  const storeRes = storeResults[id] || null
 
-  const [campaign, setCampaign] = useState<Campaign | null>(initialCamp)
-  const [result, setResult] = useState<CampaignResult | null>(initialRes)
-  const [members, setMembers] = useState<{ profile: Profile }[]>([
-    { profile: storeUser },
-  ])
-  const [teamFile, setTeamFile] = useState<File | null>(null)
-  const [teamPreview, setTeamPreview] = useState<string | null>(initialRes?.team_photo_url || null)
-  const [afterFiles, setAfterFiles] = useState<File[]>([])
-  const [afterPreviews, setAfterPreviews] = useState<string[]>(initialRes?.after_photo_urls || [])
-  const [note, setNote] = useState(initialRes?.note || '')
+  const [remoteCampaign, setRemoteCampaign] = useState<Campaign | null>(null)
+  const [remoteResult, setRemoteResult] = useState<CampaignResult | null>(null)
+  const [teamPreview, setTeamPreview] = useState<string | null>(storeRes?.team_photo_url || null)
+  const [afterPreviews, setAfterPreviews] = useState<string[]>(storeRes?.after_photo_urls || [])
+  const [note, setNote] = useState(storeRes?.note || '')
   const [loading, setLoading] = useState(false)
-  const [submitted, setSubmitted] = useState(Boolean(initialRes))
+  const [localSubmitted, setLocalSubmitted] = useState(false)
 
-  useEffect(() => {
-    if (storeResults[id]) {
-      setResult(storeResults[id])
-      setSubmitted(true)
-    }
-  }, [storeResults, id])
+  const campaign = remoteCampaign ?? initialCamp
+  const result = remoteResult ?? storeRes
+  const submitted = localSubmitted || Boolean(result)
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
@@ -57,18 +46,15 @@ export default function ResultPage() {
     const init = async () => {
       try {
         const supabase = createClient()
-        const [{ data: c }, { data: r }, { data: m }] = await Promise.all([
+        const [{ data: c }, { data: r }] = await Promise.all([
           supabase.from('campaigns').select('*').eq('id', id).single(),
           supabase.from('campaign_results').select('*').eq('campaign_id', id).single(),
-          supabase.from('campaign_members').select('profile:profiles(*)').eq('campaign_id', id),
         ])
         if (!active) return
-        if (c) setCampaign(c as any)
+        if (c) setRemoteCampaign(c as unknown as Campaign)
         if (r) {
-          setResult(r as any)
-          setSubmitted(true)
+          setRemoteResult(r as unknown as CampaignResult)
         }
-        if (m && m.length > 0) setMembers(m as any)
       } catch {}
     }
     init()
@@ -91,7 +77,7 @@ export default function ResultPage() {
       note: note.trim() || null,
     })
 
-    setResult({
+    setRemoteResult({
       id: 'res_' + Date.now(),
       campaign_id: id,
       before_photo_urls: campaign?.photo_urls || [],
@@ -103,7 +89,7 @@ export default function ResultPage() {
 
     showXPToast(XP_EVENTS.UPLOAD_PHOTOS, 'Clean-up story published! +20 XP')
     toast.success('Results posted! 🏆')
-    setSubmitted(true)
+    setLocalSubmitted(true)
     setLoading(false)
 
     if (isSupabaseConfigured && user?.id) {
@@ -223,7 +209,7 @@ export default function ResultPage() {
         {result?.note && (
           <div className="bg-[#E8E6E1] rounded-[18px] p-4 border border-[#d8d6d1]">
             <p className="text-sm text-[#1A1A1A] font-medium italic leading-relaxed">
-              "{result.note}"
+              &ldquo;{result.note}&rdquo;
             </p>
           </div>
         )}
@@ -271,7 +257,6 @@ export default function ResultPage() {
               onChange={(e) => {
                 const f = e.target.files?.[0]
                 if (f) {
-                  setTeamFile(f)
                   setTeamPreview(URL.createObjectURL(f))
                 }
               }}
@@ -285,7 +270,6 @@ export default function ResultPage() {
               onChange={(e) => {
                 const f = e.target.files?.[0]
                 if (f) {
-                  setAfterFiles([f])
                   setAfterPreviews([URL.createObjectURL(f)])
                 }
               }}

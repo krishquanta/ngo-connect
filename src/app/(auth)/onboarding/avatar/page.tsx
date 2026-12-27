@@ -7,7 +7,6 @@ import { Camera } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useNGOStore } from '@/lib/store'
-import toast from 'react-hot-toast'
 
 export default function AvatarPage() {
   const router = useRouter()

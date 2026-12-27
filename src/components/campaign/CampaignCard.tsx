@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { MapPin, Calendar, Users, Sparkles } from 'lucide-react'
+import { MapPin, Calendar, Users } from 'lucide-react'
 import { StatusBadge } from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import { formatCampaignTime } from '@/lib/utils'

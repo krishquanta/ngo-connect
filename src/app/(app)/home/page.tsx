@@ -63,7 +63,7 @@ export default function HomePage() {
           .limit(20)
 
         if (active && data && data.length > 0) {
-          const processed = data.map((c: any) => ({
+          const processed = (data as unknown as (Campaign & { member_count?: { count: number }[] })[]).map((c) => ({
             ...c,
             member_count: c.member_count?.[0]?.count || 0,
           }))

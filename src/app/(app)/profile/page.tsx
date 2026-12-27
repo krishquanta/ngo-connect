@@ -44,10 +44,11 @@ export default function ProfilePage() {
         ])
         if (!active) return
         if (camps && camps.length > 0) {
-          setRemoteCampaigns(camps.map((c: any) => c.campaign).filter(Boolean))
+          const typedCamps = camps as unknown as { campaign: Campaign | null }[]
+          setRemoteCampaigns(typedCamps.map((c) => c.campaign).filter((c): c is Campaign => Boolean(c)))
         }
         if (bdgs && bdgs.length > 0) {
-          setRemoteBadges(bdgs as any)
+          setRemoteBadges(bdgs as unknown as BadgeType[])
         }
       } catch {}
     }
