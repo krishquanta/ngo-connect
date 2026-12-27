@@ -31,7 +31,6 @@ insert into auth.users (
 
 insert into public.profiles (
   id,
-  email,
   name,
   username,
   avatar_url,
@@ -44,7 +43,6 @@ insert into public.profiles (
   campaigns_hosted
 ) values (
   '00000000-0000-0000-0000-000000000001',
-  'volunteer@ngoconnect.org',
   'Priya Sundaram',
   'priya_eco',
   'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
@@ -56,6 +54,10 @@ insert into public.profiles (
   12,
   4
 ) on conflict (id) do nothing;
+
+insert into public.user_private (id, email)
+values ('00000000-0000-0000-0000-000000000001', 'volunteer@ngoconnect.org')
+on conflict (id) do nothing;
 
 -- 2. Initial Chennai Clean-up Campaigns
 insert into public.campaigns (

@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Avatar from '@/components/ui/Avatar'
 import PageHeader from '@/components/layout/PageHeader'
 import { RANKS } from '@/lib/constants'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/auth-context'
 import { DEMO_PROFILES } from '@/lib/mock-data'
 import type { Profile } from '@/lib/types'
@@ -16,19 +16,37 @@ function MedalIcon({ position }: { position: number }) {
   return <span className="text-sm font-bold text-[#9A9894] w-8 text-center">#{position}</span>
 }
 
+function mergeAndSortLeaders(base: Profile[], profile: Profile | null): Profile[] {
+  const list = [...base]
+  if (list.length < 5) {
+    for (const sample of DEMO_PROFILES) {
+      if (!list.some((l) => l.username === sample.username)) {
+        list.push(sample)
+      }
+    }
+  }
+  if (profile && !list.some((p) => p.id === profile.id)) {
+    list.push(profile)
+  }
+  return list.sort((a, b) => (b.xp || 0) - (a.xp || 0))
+}
+
 export default function LeaderboardPage() {
   const { profile } = useAuth()
-  const supabase = createClient()
-
   const [tab, setTab] = useState<'city' | 'all'>('city')
-  const [leaders, setLeaders] = useState<Profile[]>([])
-  const [loading, setLoading] = useState(true)
-  const [myRank, setMyRank] = useState<number | null>(null)
+  const [remoteLeaders, setRemoteLeaders] = useState<Profile[] | null>(null)
+
+  const leaders = useMemo(
+    () => mergeAndSortLeaders(remoteLeaders ?? DEMO_PROFILES, profile),
+    [remoteLeaders, profile]
+  )
 
   useEffect(() => {
-    const fetch = async () => {
-      setLoading(true)
+    if (!isSupabaseConfigured) return
+    let active = true
+    const fetchLeaders = async () => {
       try {
+        const supabase = createClient()
         let query = supabase
           .from('profiles')
           .select('*')
@@ -40,42 +58,16 @@ export default function LeaderboardPage() {
         }
 
         const { data } = await query
-        let allLeaders: Profile[] = data && data.length > 0 ? (data as Profile[]) : [...DEMO_PROFILES]
-
-        // Ensure fake seed leaders populate the board if DB has few users
-        if (allLeaders.length < 5) {
-          for (const sample of DEMO_PROFILES) {
-            if (!allLeaders.some(l => l.username === sample.username)) {
-              allLeaders.push(sample)
-            }
-          }
+        if (active && data && data.length > 0) {
+          setRemoteLeaders(data as Profile[])
         }
-
-        // Seamlessly include current user
-        if (profile && !allLeaders.some(p => p.id === profile.id)) {
-          allLeaders.push(profile)
-        }
-
-        const sorted = allLeaders.sort((a, b) => (b.xp || 0) - (a.xp || 0))
-        setLeaders(sorted)
-        const pos = sorted.findIndex((p: Profile) => p.id === profile?.id)
-        setMyRank(pos >= 0 ? pos + 1 : null)
-        setLoading(false)
-        return
-      } catch {
-        const combined = [...DEMO_PROFILES]
-        if (profile && !combined.some(p => p.id === profile.id)) {
-          combined.push(profile)
-        }
-        const sorted = combined.sort((a, b) => (b.xp || 0) - (a.xp || 0))
-        setLeaders(sorted)
-        const pos = sorted.findIndex((p: Profile) => p.id === profile?.id)
-        setMyRank(pos >= 0 ? pos + 1 : null)
-        setLoading(false)
-      }
+      } catch {}
     }
-    fetch()
-  }, [tab, profile])
+    fetchLeaders()
+    return () => { active = false }
+  }, [tab, profile?.city])
+
+  const loading = false
 
   return (
     <div className="min-h-dvh bg-[#F5F4F0] pb-24 max-w-4xl mx-auto w-full px-4 sm:px-6">

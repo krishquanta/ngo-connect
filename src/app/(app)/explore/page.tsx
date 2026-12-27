@@ -7,7 +7,7 @@ import { MapPin, Calendar, Users, ArrowRight } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { StatusBadge } from '@/components/ui/Badge'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useNGOStore } from '@/lib/store'
 import { formatCampaignTime } from '@/lib/utils'
 import type { Campaign } from '@/lib/types'
@@ -19,25 +19,25 @@ const MapView = dynamic(() => import('@/components/campaign/MapView'), {
 
 export default function ExplorePage() {
   const storeCampaigns = useNGOStore((s) => s.campaigns)
-  const [campaigns, setCampaigns] = useState<Campaign[]>(storeCampaigns)
-  const supabase = createClient()
+  const [remoteCampaigns, setRemoteCampaigns] = useState<Campaign[] | null>(null)
+  const campaigns = remoteCampaigns ?? storeCampaigns
 
   useEffect(() => {
-    setCampaigns(storeCampaigns)
-  }, [storeCampaigns])
-
-  useEffect(() => {
+    if (!isSupabaseConfigured) return
+    let active = true
     try {
+      const supabase = createClient()
       supabase
         .from('campaigns')
         .select('id,title,lat,lng,status,photo_urls,scheduled_at,members_needed,location_name')
         .in('status', ['live','scheduled','full'])
         .then(({ data }) => {
-          if (data && data.length > 0) {
-            setCampaigns(data as Campaign[])
+          if (active && data && data.length > 0) {
+            setRemoteCampaigns(data as Campaign[])
           }
         })
     } catch {}
+    return () => { active = false }
   }, [])
 
   return (

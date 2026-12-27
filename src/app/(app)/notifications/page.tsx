@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, Users, Trophy, MapPin } from 'lucide-react'
 import PageHeader from '@/components/layout/PageHeader'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/auth-context'
 import { formatRelativeTime } from '@/lib/utils'
 import type { Notification } from '@/lib/types'
@@ -18,10 +18,10 @@ function NotifIcon({ title }: { title: string }) {
 export default function NotificationsPage() {
   const { user } = useAuth()
   const [notifs, setNotifs] = useState<Notification[]>([])
-  const supabase = createClient()
 
   useEffect(() => {
-    if (!user) return
+    if (!user || !isSupabaseConfigured) return
+    const supabase = createClient()
     supabase
       .from('notifications')
       .select('*')

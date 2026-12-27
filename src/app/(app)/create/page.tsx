@@ -7,7 +7,7 @@ import { Camera, Upload, MapPin, Calendar, Users, Check } from 'lucide-react'
 import PageHeader from '@/components/layout/PageHeader'
 import Button from '@/components/ui/Button'
 import { Input, Textarea } from '@/components/ui/Input'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/auth-context'
 import { showXPToast } from '@/components/gamification/XPToast'
 import { XP_EVENTS } from '@/lib/constants'
@@ -20,7 +20,6 @@ type Step = 1 | 2 | 3 | 4 | 5
 export default function CreatePage() {
   const router = useRouter()
   const { user, profile, refreshProfile } = useAuth()
-  const supabase = createClient()
   const fileRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
 
@@ -82,58 +81,63 @@ export default function CreatePage() {
       'https://images.unsplash.com/photo-1618477461853-cf6ed80faba5?w=800&auto=format&fit=crop&q=80'
     ]
 
-    try {
-      // 1. Upload photos to Supabase Storage bucket 'media'
-      const photoUrls: string[] = []
-      for (const [index, photo] of photos.entries()) {
-        try {
-          const ext = photo.name.split('.').pop() || 'jpg'
-          const path = `campaigns/${user.id}/${campaignId}-${index}-${Date.now()}.${ext}`
-          const { error: upErr } = await supabase.storage.from('media').upload(path, photo)
-          if (!upErr) {
-            const { data: { publicUrl } } = supabase.storage.from('media').getPublicUrl(path)
-            photoUrls.push(publicUrl)
-          }
-        } catch (storageErr) {
-          console.warn('Storage upload notice:', storageErr)
-        }
-      }
+    if (isSupabaseConfigured) {
+      try {
+        const supabase = createClient()
+        // 1. Upload photos in parallel to Supabase Storage bucket 'media'
+        const uploadResults = await Promise.all(
+          photos.map(async (photo, index) => {
+            try {
+              const ext = photo.name.split('.').pop() || 'jpg'
+              const path = `campaigns/${user.id}/${campaignId}-${index}-${Date.now()}.${ext}`
+              const { error: upErr } = await supabase.storage.from('media').upload(path, photo)
+              if (!upErr) {
+                const { data: { publicUrl } } = supabase.storage.from('media').getPublicUrl(path)
+                return publicUrl
+              }
+            } catch (storageErr) {
+              console.warn('Storage upload notice:', storageErr)
+            }
+            return null
+          })
+        )
+        const photoUrls = uploadResults.filter((u): u is string => Boolean(u))
+        const activePhotos = photoUrls.length > 0 ? photoUrls : finalPhotoUrls
 
-      const activePhotos = photoUrls.length > 0 ? photoUrls : finalPhotoUrls
-
-      // 2. Insert into Supabase campaigns table
-      const { error: insertErr } = await supabase.from('campaigns').insert({
-        id: campaignId,
-        creator_id: user.id,
-        title: title.trim(),
-        description: description.trim() || null,
-        photo_urls: activePhotos,
-        location_name: locationName,
-        lat,
-        lng,
-        scheduled_at: scheduleType === 'now' ? now : scheduledAt,
-        members_needed: membersNeeded,
-        status: scheduleType === 'now' ? 'live' : 'scheduled',
-      })
-
-      if (insertErr) {
-        console.error('Campaign insert error:', insertErr)
-      } else {
-        // 3. Creator automatically joins the drive
-        await supabase.from('campaign_members').insert({
-          campaign_id: campaignId,
-          user_id: user.id,
-          consent_accepted: true,
+        // 2. Insert into Supabase campaigns table
+        const { error: insertErr } = await supabase.from('campaigns').insert({
+          id: campaignId,
+          creator_id: user.id,
+          title: title.trim(),
+          description: description.trim() || null,
+          photo_urls: activePhotos,
+          location_name: locationName,
+          lat,
+          lng,
+          scheduled_at: scheduleType === 'now' ? now : scheduledAt,
+          members_needed: membersNeeded,
+          status: scheduleType === 'now' ? 'live' : 'scheduled',
         })
 
-        // 4. Award XP for creating campaign
-        try {
-          await supabase.rpc('increment_xp', { user_id: user.id, xp_amount: XP_EVENTS.CREATE_CAMPAIGN })
-          await refreshProfile()
-        } catch {}
+        if (insertErr) {
+          console.error('Campaign insert error:', insertErr)
+        } else {
+          // 3. Creator automatically joins + Award XP in parallel
+          await Promise.all([
+            supabase.from('campaign_members').insert({
+              campaign_id: campaignId,
+              user_id: user.id,
+              consent_accepted: true,
+            }),
+            Promise.resolve(
+              supabase.rpc('increment_xp', { user_id: user.id, amount: XP_EVENTS.CREATE_CAMPAIGN })
+            ).catch(() => {}),
+          ])
+          refreshProfile().catch(() => {})
+        }
+      } catch (err) {
+        console.warn('Network sync notice:', err)
       }
-    } catch (err) {
-      console.warn('Network sync notice:', err)
     }
 
     // 5. Update reactive client store
@@ -202,7 +206,7 @@ export default function CreatePage() {
               <div className="grid grid-cols-3 gap-2">
                 {previews.map((p, i) => (
                   <div key={i} className="relative aspect-square rounded-[14px] overflow-hidden">
-                    <Image src={p} alt="" fill className="object-cover" />
+                    <Image src={p} alt="" fill sizes="(max-width: 672px) 33vw, 200px" className="object-cover" />
                     <button
                       onClick={() => {
                         setPhotos(prev => prev.filter((_, j) => j !== i))
@@ -368,7 +372,7 @@ export default function CreatePage() {
             <div className="bg-white rounded-[20px] overflow-hidden shadow-card">
               {previews[0] && (
                 <div className="relative h-40">
-                  <Image src={previews[0]} alt="" fill className="object-cover" />
+                  <Image src={previews[0]} alt="" fill sizes="(max-width: 672px) 100vw, 600px" className="object-cover" />
                 </div>
               )}
               <div className="p-4 space-y-2">

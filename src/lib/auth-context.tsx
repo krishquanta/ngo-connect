@@ -1,11 +1,20 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import type { Profile } from '@/lib/types'
 import type { User, Session } from '@supabase/supabase-js'
 import { useNGOStore } from './store'
 import { DEMO_USER } from './mock-data'
+
+const DEMO_AUTH_USER = {
+  id: DEMO_USER.id,
+  email: DEMO_USER.email || 'asif@ngoconnect.org',
+  app_metadata: {},
+  user_metadata: {},
+  aud: 'authenticated',
+  created_at: DEMO_USER.created_at,
+} as User
 
 interface AuthContextType {
   user: User | null
@@ -31,10 +40,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(isSupabaseConfigured)
   const updateStoreProfile = useNGOStore((s) => s.updateProfile)
 
-  const syncProfile = async (userId: string, userEmail?: string) => {
+  const syncProfile = useCallback(async (userId: string, userEmail?: string) => {
+    if (!isSupabaseConfigured) return null
     try {
       const supabase = createClient()
       const { data: dbProfile } = await supabase
@@ -44,11 +54,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .maybeSingle()
 
       if (dbProfile) {
-        setProfile(dbProfile as Profile)
-        updateStoreProfile(dbProfile as Profile)
-        return dbProfile as Profile
+        const mergedProfile: Profile = {
+          ...(dbProfile as Profile),
+          email: (dbProfile as Profile).email ?? userEmail ?? null,
+        }
+        setProfile(mergedProfile)
+        updateStoreProfile(mergedProfile)
+        return mergedProfile
       } else {
-        // Fallback placeholder profile while user finishes onboarding wizard
         const fallback: Profile = {
           id: userId,
           email: userEmail || null,
@@ -72,44 +85,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.warn('Error fetching profile from Supabase:', err)
       return null
     }
-  }
+  }, [updateStoreProfile])
 
   useEffect(() => {
+    const restoreDemoIfActive = () => {
+      const isDemo = typeof window !== 'undefined' && localStorage.getItem('ngo_demo_active') === 'true'
+      if (isDemo) {
+        setUser(DEMO_AUTH_USER)
+        setProfile(DEMO_USER)
+        updateStoreProfile(DEMO_USER)
+      } else {
+        setUser(null)
+        setProfile(null)
+      }
+    }
+
+    if (!isSupabaseConfigured) {
+      queueMicrotask(() => {
+        restoreDemoIfActive()
+      })
+      return
+    }
+
     const supabase = createClient()
 
-    // 1. Check real Supabase session first
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       setSession(session)
       if (session?.user) {
         setUser(session.user)
         await syncProfile(session.user.id, session.user.email)
       } else {
-        // Only if user explicitly enabled demo mode
-        const isDemo = typeof window !== 'undefined' && localStorage.getItem('ngo_demo_active') === 'true'
-        if (isDemo) {
-          setUser({
-            id: DEMO_USER.id,
-            email: DEMO_USER.email || 'asif@ngoconnect.org',
-            app_metadata: {},
-            user_metadata: {},
-            aud: 'authenticated',
-            created_at: new Date().toISOString(),
-          } as User)
-          setProfile(DEMO_USER)
-          updateStoreProfile(DEMO_USER)
-        } else {
-          setUser(null)
-          setProfile(null)
-        }
+        restoreDemoIfActive()
       }
       setLoading(false)
     }).catch(() => {
-      setUser(null)
-      setProfile(null)
+      restoreDemoIfActive()
       setLoading(false)
     })
 
-    // 2. Listen to real-time auth changes (Sign In, Sign Out, Token Refresh)
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, newSession) => {
       setSession(newSession)
       if (newSession?.user) {
@@ -128,13 +141,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       subscription.unsubscribe()
     }
-  }, [])
+  }, [syncProfile, updateStoreProfile])
 
-  const signOut = async () => {
-    try {
-      const supabase = createClient()
-      await supabase.auth.signOut()
-    } catch {}
+  const signOut = useCallback(async () => {
+    if (isSupabaseConfigured) {
+      try {
+        const supabase = createClient()
+        await supabase.auth.signOut()
+      } catch {}
+    }
     if (typeof window !== 'undefined') {
       localStorage.removeItem('ngo_demo_active')
       sessionStorage.removeItem('otp_email')
@@ -142,42 +157,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
     setSession(null)
     setProfile(null)
-  }
+  }, [])
 
-  const loginAsDemo = () => {
+  const loginAsDemo = useCallback(() => {
     if (typeof window !== 'undefined') {
       localStorage.setItem('ngo_demo_active', 'true')
     }
-    setUser({
-      id: DEMO_USER.id,
-      email: DEMO_USER.email || 'asif@ngoconnect.org',
-      app_metadata: {},
-      user_metadata: {},
-      aud: 'authenticated',
-      created_at: new Date().toISOString(),
-    } as User)
+    setUser(DEMO_AUTH_USER)
     setProfile(DEMO_USER)
     updateStoreProfile(DEMO_USER)
-  }
+  }, [updateStoreProfile])
 
-  const refreshProfile = async () => {
+  const refreshProfile = useCallback(async () => {
     if (user?.id) {
       await syncProfile(user.id, user.email)
     }
-  }
+  }, [syncProfile, user])
+
+  const value = useMemo(
+    () => ({
+      user,
+      session,
+      profile,
+      loading,
+      signOut,
+      refreshProfile,
+      loginAsDemo,
+    }),
+    [user, session, profile, loading, signOut, refreshProfile, loginAsDemo]
+  )
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        session,
-        profile,
-        loading,
-        signOut,
-        refreshProfile,
-        loginAsDemo,
-      }}
-    >
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   )

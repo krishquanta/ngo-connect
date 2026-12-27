@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, RefreshCw, MailCheck } from 'lucide-react'
 import Button from '@/components/ui/Button'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useNGOStore } from '@/lib/store'
 import toast from 'react-hot-toast'
 
@@ -16,7 +16,6 @@ export default function OTPPage() {
   const [timer, setTimer] = useState(30)
   const [email, setEmail] = useState('')
   const refs = useRef<(HTMLInputElement | null)[]>([])
-  const supabase = createClient()
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -64,7 +63,14 @@ export default function OTPPage() {
   const handleResend = async () => {
     if (timer > 0 || resending) return
     setResending(true)
+    if (!isSupabaseConfigured) {
+      toast('New demo code: 123456', { icon: '✉️' })
+      setTimer(30)
+      setResending(false)
+      return
+    }
     try {
+      const supabase = createClient()
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: { shouldCreateUser: true }
@@ -87,7 +93,7 @@ export default function OTPPage() {
     setLoading(true)
 
     // Demo code fallback
-    if (code === '123456') {
+    if (code === '123456' || !isSupabaseConfigured) {
       toast.success('Email verified! 🌿')
       router.push('/onboarding/name')
       setLoading(false)
@@ -95,6 +101,7 @@ export default function OTPPage() {
     }
 
     try {
+      const supabase = createClient()
       const { data, error } = await supabase.auth.verifyOtp({
         email,
         token: code,

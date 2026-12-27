@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { MapPin } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useNGOStore } from '@/lib/store'
 import toast from 'react-hot-toast'
 
@@ -16,17 +16,19 @@ export default function CityPage() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState('')
   const [loading, setLoading] = useState(false)
-  const supabase = createClient()
 
   const filtered = CITIES.filter(c => c.toLowerCase().includes(search.toLowerCase()))
 
   const handleNext = async () => {
     if (!selected) return toast.error('Please select a city')
     setLoading(true)
-    try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) await supabase.from('profiles').update({ city: selected }).eq('id', user.id)
-    } catch {}
+    if (isSupabaseConfigured) {
+      try {
+        const supabase = createClient()
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) await supabase.from('profiles').update({ city: selected }).eq('id', user.id)
+      } catch {}
+    }
     useNGOStore.getState().updateProfile({ city: selected })
     router.push('/onboarding/interests')
     setLoading(false)

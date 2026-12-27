@@ -19,11 +19,14 @@ export default function MapView({ campaigns }: { campaigns: Campaign[] }) {
   const [center, setCenter] = useState<[number, number]>([13.0499, 80.2824]) // Marina Beach default
 
   useEffect(() => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition((pos) => {
+    if (!navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
         setCenter([pos.coords.latitude, pos.coords.longitude])
-      })
-    }
+      },
+      () => {},
+      { maximumAge: 5 * 60 * 1000, timeout: 4000 }
+    )
   }, [])
 
   return (

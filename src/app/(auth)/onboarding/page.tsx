@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import Button from '@/components/ui/Button'
+import GoogleSignInButton from '@/components/auth/GoogleSignInButton'
 import { useAuth } from '@/lib/auth-context'
 import { Sparkles } from 'lucide-react'
 
@@ -49,13 +50,15 @@ export default function WelcomePage() {
 
         {/* Action Buttons */}
         <div className="w-full space-y-3">
+          <GoogleSignInButton />
+
           <Button
             variant="primary"
             size="lg"
             fullWidth
             onClick={() => router.push('/onboarding/email')}
           >
-            Get Started
+            Continue with Email
           </Button>
 
           <Button

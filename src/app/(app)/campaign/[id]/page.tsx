@@ -11,7 +11,7 @@ import Avatar from '@/components/ui/Avatar'
 import Button from '@/components/ui/Button'
 import PageHeader from '@/components/layout/PageHeader'
 import ConsentModal from '@/components/campaign/ConsentModal'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/auth-context'
 import { formatCampaignTime, formatRelativeTime } from '@/lib/utils'
 import { showXPToast } from '@/components/gamification/XPToast'
@@ -26,40 +26,51 @@ export default function CampaignDetailPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const { user, refreshProfile } = useAuth()
-  const supabase = createClient()
+  const initialStoreCamp = useNGOStore.getState().campaigns.find(c => c.id === id) || null
 
-  const [campaign, setCampaign] = useState<Campaign | null>(null)
+  const [campaign, setCampaign] = useState<Campaign | null>(initialStoreCamp)
   const [members, setMembers] = useState<(CampaignMember & { profile: Profile })[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialStoreCamp && isSupabaseConfigured)
   const [joinLoading, setJoinLoading] = useState(false)
   const [showConsent, setShowConsent] = useState(false)
-  const [isMember, setIsMember] = useState(false)
+  const [isMember, setIsMember] = useState(Boolean(initialStoreCamp?.is_member))
   const [activePhotoIdx, setActivePhotoIdx] = useState(0)
 
-  const fetchData = async () => {
+  useEffect(() => {
     const storeCamp = useNGOStore.getState().campaigns.find(c => c.id === id)
     if (storeCamp) {
       setCampaign(storeCamp)
       setIsMember(Boolean(storeCamp.is_member))
+      setLoading(false)
     }
 
-    try {
-      const [{ data: c }, { data: m }] = await Promise.all([
-        supabase.from('campaigns').select('*, creator:profiles!creator_id(*)').eq('id', id).single(),
-        supabase.from('campaign_members').select('*, profile:profiles(*)').eq('campaign_id', id),
-      ])
-      if (c) setCampaign(c as any)
-      if (m) {
-        setMembers(m as any)
-        setIsMember(m.some((mb: any) => mb.user_id === user?.id))
+    if (!isSupabaseConfigured) {
+      setLoading(false)
+      return
+    }
+
+    let active = true
+    const fetchData = async () => {
+      try {
+        const supabase = createClient()
+        const [{ data: c }, { data: m }] = await Promise.all([
+          supabase.from('campaigns').select('*, creator:profiles!creator_id(*)').eq('id', id).single(),
+          supabase.from('campaign_members').select('*, profile:profiles(*)').eq('campaign_id', id),
+        ])
+        if (!active) return
+        if (c) setCampaign(c as any)
+        if (m) {
+          setMembers(m as any)
+          setIsMember(m.some((mb: any) => mb.user_id === user?.id))
+        }
+      } catch {
+        // Store fallback active
       }
-    } catch {
-      // Store fallback active
+      if (active) setLoading(false)
     }
-    setLoading(false)
-  }
-
-  useEffect(() => { fetchData() }, [id, user])
+    fetchData()
+    return () => { active = false }
+  }, [id, user?.id])
 
   const handleJoin = async () => {
     if (!campaign) return
@@ -71,25 +82,7 @@ export default function CampaignDetailPage() {
 
     setJoinLoading(true)
 
-    try {
-      await supabase.from('campaign_members').insert({
-        campaign_id: campaign.id,
-        user_id: user.id,
-        consent_accepted: true,
-      })
-      await supabase.from('xp_events').insert({
-        user_id: user.id,
-        amount: XP_EVENTS.JOIN_CAMPAIGN,
-        reason: 'Joined a campaign',
-      })
-      try {
-        await supabase.rpc('increment_xp', { user_id: user.id, xp_amount: XP_EVENTS.JOIN_CAMPAIGN })
-        await refreshProfile()
-      } catch {}
-    } catch (err) {
-      console.warn('Supabase join notice:', err)
-    }
-
+    // Optimistic immediate UI + store update
     useNGOStore.getState().joinCampaign(campaign.id)
     setIsMember(true)
     showXPToast(XP_EVENTS.JOIN_CAMPAIGN, 'Joined campaign! ✊ +20 XP')
@@ -105,6 +98,25 @@ export default function CampaignDetailPage() {
 
     setJoinLoading(false)
     setShowConsent(false)
+
+    if (isSupabaseConfigured) {
+      const supabase = createClient()
+      Promise.all([
+        supabase.from('campaign_members').insert({
+          campaign_id: campaign.id,
+          user_id: user.id,
+          consent_accepted: true,
+        }),
+        supabase.from('xp_events').insert({
+          user_id: user.id,
+          amount: XP_EVENTS.JOIN_CAMPAIGN,
+          reason: 'Joined a campaign',
+        }),
+        Promise.resolve(
+          supabase.rpc('increment_xp', { user_id: user.id, amount: XP_EVENTS.JOIN_CAMPAIGN })
+        ).then(() => refreshProfile()).catch(() => {}),
+      ]).catch((err) => console.warn('Supabase join notice:', err))
+    }
   }
 
   if (loading) {
@@ -171,8 +183,10 @@ export default function CampaignDetailPage() {
                 src={photos[activePhotoIdx] || photos[0]}
                 alt={campaign.title}
                 fill
+                sizes="(max-width: 1024px) 100vw, 60vw"
                 className="object-cover"
-                priority
+                preload
+                loading="eager"
               />
               <div className="absolute top-4 left-4">
                 <StatusBadge status={campaign.status} />
@@ -190,7 +204,7 @@ export default function CampaignDetailPage() {
                       activePhotoIdx === idx ? 'border-[#1A1A1A] scale-105' : 'border-transparent opacity-70'
                     }`}
                   >
-                    <Image src={p} alt="" fill className="object-cover" />
+                    <Image src={p} alt="" fill sizes="80px" className="object-cover" />
                   </button>
                 ))}
               </div>

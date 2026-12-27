@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Button from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { generateUsername } from '@/lib/utils'
 import { useNGOStore } from '@/lib/store'
 import toast from 'react-hot-toast'
@@ -13,7 +13,6 @@ export default function NamePage() {
   const router = useRouter()
   const [name, setName] = useState('')
   const [loading, setLoading] = useState(false)
-  const supabase = createClient()
 
   const handleNext = async () => {
     if (!name.trim()) return toast.error('Please enter your name')
@@ -22,30 +21,38 @@ export default function NamePage() {
 
     const savedEmail = typeof window !== 'undefined' ? sessionStorage.getItem('otp_email') : null
 
-    try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) {
-        const uniqueUsername = `${username}_${user.id.slice(0, 4)}`
-        const { error } = await supabase.from('profiles').upsert({
-          id: user.id,
-          email: user.email || savedEmail,
-          name: name.trim(),
-          username: uniqueUsername,
-          xp: 0,
-          rank: 'seedling',
-          interests: [],
-          campaigns_joined: 0,
-          campaigns_hosted: 0,
-        })
-        if (error) {
-          await supabase.from('profiles').update({
+    if (isSupabaseConfigured) {
+      try {
+        const supabase = createClient()
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          const uniqueUsername = `${username}_${user.id.slice(0, 4)}`
+          const { error } = await supabase.from('profiles').upsert({
+            id: user.id,
             name: name.trim(),
-            email: user.email || savedEmail,
-          }).eq('id', user.id)
+            username: uniqueUsername,
+            xp: 0,
+            rank: 'seedling',
+            interests: [],
+            campaigns_joined: 0,
+            campaigns_hosted: 0,
+          })
+          if (error) {
+            await supabase.from('profiles').update({
+              name: name.trim(),
+            }).eq('id', user.id)
+          }
+          const contactEmail = user.email || savedEmail
+          if (contactEmail) {
+            await supabase.from('user_private').upsert({
+              id: user.id,
+              email: contactEmail,
+            })
+          }
         }
+      } catch (err) {
+        console.warn('Error saving profile name:', err)
       }
-    } catch (err) {
-      console.warn('Error saving profile name:', err)
     }
 
     // Update store

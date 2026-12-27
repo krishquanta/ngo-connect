@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Button from '@/components/ui/Button'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { INTEREST_TAGS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { useNGOStore } from '@/lib/store'
@@ -13,7 +13,6 @@ export default function InterestsPage() {
   const router = useRouter()
   const [selected, setSelected] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const supabase = createClient()
 
   const toggle = (id: string) =>
     setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
@@ -21,10 +20,13 @@ export default function InterestsPage() {
   const handleNext = async () => {
     if (selected.length === 0) return toast.error('Pick at least one interest')
     setLoading(true)
-    try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) await supabase.from('profiles').update({ interests: selected }).eq('id', user.id)
-    } catch {}
+    if (isSupabaseConfigured) {
+      try {
+        const supabase = createClient()
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) await supabase.from('profiles').update({ interests: selected }).eq('id', user.id)
+      } catch {}
+    }
     useNGOStore.getState().updateProfile({ interests: selected })
     router.push('/onboarding/rank')
     setLoading(false)

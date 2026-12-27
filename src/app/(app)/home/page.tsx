@@ -1,46 +1,53 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { MapPin, TrendingUp, Sparkles, Plus, Trophy, Shield, Users, ArrowRight } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { MapPin, Sparkles, Plus, Trophy, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import TopBar from '@/components/layout/TopBar'
 import CampaignCard from '@/components/campaign/CampaignCard'
 import RankCard from '@/components/gamification/RankCard'
-import { CampaignCardSkeleton } from '@/components/ui/Skeleton'
 import Avatar from '@/components/ui/Avatar'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/auth-context'
 import { useNGOStore } from '@/lib/store'
 import { DEMO_PROFILES } from '@/lib/mock-data'
-import { RANKS } from '@/lib/constants'
 import type { Campaign } from '@/lib/types'
 import { haversineDistance, cn } from '@/lib/utils'
+
+const TAGS = [
+  { id: 'all', label: 'All Cleanups' },
+  { id: 'beach', label: '🏖️ Beach' },
+  { id: 'roads', label: '🛣️ Roads & Streets' },
+  { id: 'parks', label: '🌳 Parks' },
+]
+
+const TOP_LEADERS = [...DEMO_PROFILES]
+  .sort((a, b) => (b.xp || 0) - (a.xp || 0))
+  .slice(0, 3)
+
+const DEFAULT_LOCATION = { lat: 13.0499, lng: 80.2824 } // Marina Beach default
 
 export default function HomePage() {
   const { profile } = useAuth()
   const storeCampaigns = useNGOStore((s) => s.campaigns)
-  const [campaigns, setCampaigns] = useState<Campaign[]>(storeCampaigns)
+  const [remoteCampaigns, setRemoteCampaigns] = useState<Campaign[] | null>(null)
   const [selectedTag, setSelectedTag] = useState<string>('all')
-  const [loading, setLoading] = useState(false)
-  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>({
-    lat: 13.0499,
-    lng: 80.2824, // Marina Beach default
-  })
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number }>(DEFAULT_LOCATION)
+
+  const campaigns = remoteCampaigns ?? storeCampaigns
 
   useEffect(() => {
-    setCampaigns(storeCampaigns)
-  }, [storeCampaigns])
-
-  useEffect(() => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => {}
-      )
-    }
+    if (!navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => {},
+      { maximumAge: 5 * 60 * 1000, timeout: 4000 }
+    )
   }, [])
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return
+    let active = true
     const fetchCampaigns = async () => {
       try {
         const supabase = createClient()
@@ -55,46 +62,39 @@ export default function HomePage() {
           .order('created_at', { ascending: false })
           .limit(20)
 
-        if (data && data.length > 0) {
+        if (active && data && data.length > 0) {
           const processed = data.map((c: any) => ({
             ...c,
             member_count: c.member_count?.[0]?.count || 0,
           }))
-          setCampaigns(processed)
+          setRemoteCampaigns(processed)
         }
       } catch {
         // Fall back to reactive store
       }
     }
     fetchCampaigns()
+    return () => { active = false }
   }, [])
 
-  const tags = [
-    { id: 'all', label: 'All Cleanups' },
-    { id: 'beach', label: '🏖️ Beach' },
-    { id: 'roads', label: '🛣️ Roads & Streets' },
-    { id: 'parks', label: '🌳 Parks' },
-  ]
+  const withDistance = useMemo(() => {
+    const filtered = campaigns.filter((c) => {
+      if (selectedTag === 'all') return true
+      const title = c.title.toLowerCase()
+      const loc = c.location_name.toLowerCase()
+      if (selectedTag === 'beach') return title.includes('beach') || loc.includes('beach')
+      if (selectedTag === 'roads') return title.includes('road') || loc.includes('street')
+      if (selectedTag === 'parks') return title.includes('park') || loc.includes('temple')
+      return true
+    })
 
-  const filteredCampaigns = campaigns.filter((c) => {
-    if (selectedTag === 'all') return true
-    if (selectedTag === 'beach') return c.title.toLowerCase().includes('beach') || c.location_name.toLowerCase().includes('beach')
-    if (selectedTag === 'roads') return c.title.toLowerCase().includes('road') || c.location_name.toLowerCase().includes('street')
-    if (selectedTag === 'parks') return c.title.toLowerCase().includes('park') || c.location_name.toLowerCase().includes('temple')
-    return true
-  })
-
-  const withDistance = filteredCampaigns.map((c) => ({
-    ...c,
-    distanceKm: userLocation
-      ? haversineDistance(userLocation.lat, userLocation.lng, c.lat, c.lng)
-      : undefined,
-  })).sort((a, b) => {
-    if (a.distanceKm !== undefined && b.distanceKm !== undefined) return a.distanceKm - b.distanceKm
-    return 0
-  })
-
-  const topLeaders = [...DEMO_PROFILES].sort((a, b) => (b.xp || 0) - (a.xp || 0)).slice(0, 3)
+    return filtered
+      .map((c) => ({
+        ...c,
+        distanceKm: haversineDistance(userLocation.lat, userLocation.lng, c.lat, c.lng),
+      }))
+      .sort((a, b) => a.distanceKm - b.distanceKm)
+  }, [campaigns, selectedTag, userLocation])
 
   return (
     <div className="min-h-dvh bg-[#F5F4F0]">
@@ -154,7 +154,7 @@ export default function HomePage() {
 
               {/* Tag filters */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-hide">
-                {tags.map((t) => (
+                {TAGS.map((t) => (
                   <button
                     key={t.id}
                     onClick={() => setSelectedTag(t.id)}
@@ -172,13 +172,7 @@ export default function HomePage() {
             </div>
 
             {/* Responsive Campaign Cards Grid */}
-            {loading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {[1, 2, 3, 4].map((i) => (
-                  <CampaignCardSkeleton key={i} />
-                ))}
-              </div>
-            ) : withDistance.length === 0 ? (
+            {withDistance.length === 0 ? (
               <div className="text-center py-16 space-y-4 bg-white rounded-[24px] p-8 shadow-card border border-[#E8E6E1]">
                 <div className="text-6xl">🏖️</div>
                 <div className="space-y-1">
@@ -195,8 +189,8 @@ export default function HomePage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {withDistance.map((c) => (
-                  <CampaignCard key={c.id} campaign={c} distanceKm={c.distanceKm} />
+                {withDistance.map((c, idx) => (
+                  <CampaignCard key={c.id} campaign={c} distanceKm={c.distanceKm} priority={idx < 2} />
                 ))}
               </div>
             )}
@@ -241,7 +235,7 @@ export default function HomePage() {
               </div>
 
               <div className="space-y-2.5 pt-1">
-                {topLeaders.map((u, idx) => (
+                {TOP_LEADERS.map((u, idx) => (
                   <div key={u.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#F5F4F0] transition-colors">
                     <div className="flex items-center gap-2.5">
                       <span className="text-sm font-black w-5 text-center">

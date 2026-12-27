@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { Camera } from 'lucide-react'
 import Button from '@/components/ui/Button'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useNGOStore } from '@/lib/store'
 import toast from 'react-hot-toast'
 
@@ -15,7 +15,6 @@ export default function AvatarPage() {
   const [file, setFile] = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  const supabase = createClient()
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
@@ -29,8 +28,9 @@ export default function AvatarPage() {
     if (!skip && preview) {
       useNGOStore.getState().updateProfile({ avatar_url: preview })
     }
-    if (!skip && file) {
+    if (!skip && file && isSupabaseConfigured) {
       try {
+        const supabase = createClient()
         const { data: { user } } = await supabase.auth.getUser()
         if (user) {
           const ext = file.name.split('.').pop()
@@ -67,7 +67,7 @@ export default function AvatarPage() {
             className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#F5F4F0] border border-[#E8E6E1] flex items-center justify-center overflow-hidden relative hover:bg-[#E8E6E1] active:scale-95 transition-all shadow-sm"
           >
             {preview ? (
-              <Image src={preview} alt="Avatar" fill className="object-cover" />
+              <Image src={preview} alt="Avatar" fill sizes="128px" className="object-cover" />
             ) : (
               <div className="flex flex-col items-center gap-1.5 text-[#9A9894]">
                 <Camera size={28} />

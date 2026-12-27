@@ -9,7 +9,7 @@ import CampaignCard from '@/components/campaign/CampaignCard'
 import { CampaignCardSkeleton } from '@/components/ui/Skeleton'
 import PageHeader from '@/components/layout/PageHeader'
 import RankCard from '@/components/gamification/RankCard'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import type { Campaign, Badge as BadgeType } from '@/lib/types'
 import { Settings } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -17,18 +17,23 @@ import { useNGOStore } from '@/lib/store'
 import Button from '@/components/ui/Button'
 
 export default function ProfilePage() {
-  const { profile, signOut } = useAuth()
+  const { profile, loading: authLoading, signOut } = useAuth()
   const router = useRouter()
-  const supabase = createClient()
+  const storeCampaigns = useNGOStore((s) => s.campaigns)
+  const storeBadges = useNGOStore((s) => s.badges)
 
-  const [campaigns, setCampaigns] = useState<Campaign[]>([])
-  const [badges, setBadges] = useState<BadgeType[]>([])
-  const [loading, setLoading] = useState(true)
+  const [remoteCampaigns, setRemoteCampaigns] = useState<Campaign[] | null>(null)
+  const [remoteBadges, setRemoteBadges] = useState<BadgeType[] | null>(null)
+
+  const campaigns = remoteCampaigns ?? storeCampaigns
+  const badges = remoteBadges ?? storeBadges
 
   useEffect(() => {
-    if (!profile) return
+    if (!profile || !isSupabaseConfigured) return
+    let active = true
     const fetchAll = async () => {
       try {
+        const supabase = createClient()
         const [{ data: camps }, { data: bdgs }] = await Promise.all([
           supabase
             .from('campaign_members')
@@ -37,31 +42,27 @@ export default function ProfilePage() {
             .limit(10),
           supabase.from('badges').select('*').eq('user_id', profile.id),
         ])
+        if (!active) return
         if (camps && camps.length > 0) {
-          setCampaigns(camps.map((c: any) => c.campaign).filter(Boolean))
-        } else {
-          setCampaigns(useNGOStore.getState().campaigns)
+          setRemoteCampaigns(camps.map((c: any) => c.campaign).filter(Boolean))
         }
         if (bdgs && bdgs.length > 0) {
-          setBadges(bdgs as any)
-        } else {
-          setBadges(useNGOStore.getState().badges)
+          setRemoteBadges(bdgs as any)
         }
-      } catch {
-        setCampaigns(useNGOStore.getState().campaigns)
-        setBadges(useNGOStore.getState().badges)
-      }
-      setLoading(false)
+      } catch {}
     }
     fetchAll()
+    return () => { active = false }
   }, [profile])
+
+  const loading = false
 
   const handleSignOut = async () => {
     await signOut()
     router.push('/onboarding')
   }
 
-  if (loading) {
+  if (authLoading) {
     return (
       <div className="min-h-dvh bg-[#F5F4F0] flex items-center justify-center">
         <div className="w-8 h-8 rounded-full border-2 border-[#1A1A1A] border-t-transparent animate-spin" />

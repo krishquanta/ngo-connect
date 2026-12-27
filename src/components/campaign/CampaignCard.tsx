@@ -12,11 +12,12 @@ import type { Campaign } from '@/lib/types'
 interface CampaignCardProps {
   campaign: Campaign
   distanceKm?: number
+  priority?: boolean
 }
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&auto=format&fit=crop&q=80'
 
-export default function CampaignCard({ campaign, distanceKm }: CampaignCardProps) {
+export default function CampaignCard({ campaign, distanceKm, priority = false }: CampaignCardProps) {
   const [imgError, setImgError] = useState(false)
   const filled = campaign.member_count || 0
   const needed = campaign.members_needed
@@ -35,6 +36,8 @@ export default function CampaignCard({ campaign, distanceKm }: CampaignCardProps
             fill
             className="object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
             onError={() => setImgError(true)}
+            preload={priority}
+            loading={priority ? 'eager' : undefined}
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-60" />

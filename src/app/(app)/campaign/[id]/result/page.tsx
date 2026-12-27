@@ -8,7 +8,7 @@ import PageHeader from '@/components/layout/PageHeader'
 import Button from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/Input'
 import { AvatarGroup } from '@/components/ui/Avatar'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/auth-context'
 import { useNGOStore } from '@/lib/store'
 import { formatCampaignTime } from '@/lib/utils'
@@ -20,7 +20,6 @@ import toast from 'react-hot-toast'
 export default function ResultPage() {
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
-  const supabase = createClient()
   const teamRef = useRef<HTMLInputElement>(null)
   const afterRef = useRef<HTMLInputElement>(null)
 
@@ -53,13 +52,17 @@ export default function ResultPage() {
   }, [storeResults, id])
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return
+    let active = true
     const init = async () => {
       try {
+        const supabase = createClient()
         const [{ data: c }, { data: r }, { data: m }] = await Promise.all([
           supabase.from('campaigns').select('*').eq('id', id).single(),
           supabase.from('campaign_results').select('*').eq('campaign_id', id).single(),
           supabase.from('campaign_members').select('profile:profiles(*)').eq('campaign_id', id),
         ])
+        if (!active) return
         if (c) setCampaign(c as any)
         if (r) {
           setResult(r as any)
@@ -69,6 +72,7 @@ export default function ResultPage() {
       } catch {}
     }
     init()
+    return () => { active = false }
   }, [id])
 
   const handleSubmit = async () => {
@@ -78,24 +82,7 @@ export default function ResultPage() {
     ]
     const teamPhoto = teamPreview || 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=800&auto=format&fit=crop&q=80'
 
-    try {
-      if (user?.id) {
-        await supabase.from('campaign_results').insert({
-          campaign_id: id,
-          before_photo_urls: campaign?.photo_urls || [],
-          after_photo_urls: afterPhotoList,
-          team_photo_url: teamPhoto,
-          note: note.trim() || null,
-        })
-        await supabase.from('xp_events').insert({
-          user_id: user.id,
-          amount: XP_EVENTS.UPLOAD_PHOTOS,
-          reason: 'Uploaded completion photos',
-        })
-      }
-    } catch {}
-
-    // Save in local store
+    // Save in local store immediately
     storeCompleteCampaign(id, {
       campaign_id: id,
       before_photo_urls: campaign?.photo_urls || [],
@@ -118,6 +105,24 @@ export default function ResultPage() {
     toast.success('Results posted! 🏆')
     setSubmitted(true)
     setLoading(false)
+
+    if (isSupabaseConfigured && user?.id) {
+      const supabase = createClient()
+      Promise.all([
+        supabase.from('campaign_results').insert({
+          campaign_id: id,
+          before_photo_urls: campaign?.photo_urls || [],
+          after_photo_urls: afterPhotoList,
+          team_photo_url: teamPhoto,
+          note: note.trim() || null,
+        }),
+        supabase.from('xp_events').insert({
+          user_id: user.id,
+          amount: XP_EVENTS.UPLOAD_PHOTOS,
+          reason: 'Uploaded completion photos',
+        }),
+      ]).catch(() => {})
+    }
   }
 
   if (!campaign) {
@@ -156,6 +161,7 @@ export default function ResultPage() {
                 src={campaign.photo_urls?.[0] || 'https://images.unsplash.com/photo-1618477461853-cf6ed80faba5?w=800&auto=format&fit=crop&q=80'}
                 alt="Before Clean-up"
                 fill
+                sizes="(max-width: 896px) 50vw, 420px"
                 className="object-cover"
               />
               <div className="absolute bottom-2 left-2 bg-black/70 backdrop-blur-sm text-white text-[10px] font-extrabold px-2.5 py-1 rounded-full">
@@ -171,6 +177,7 @@ export default function ResultPage() {
                 }
                 alt="After Clean-up"
                 fill
+                sizes="(max-width: 896px) 50vw, 420px"
                 className="object-cover"
               />
               <div className="absolute bottom-2 left-2 bg-[#6B8F71] text-white text-[10px] font-extrabold px-2.5 py-1 rounded-full">
@@ -189,6 +196,7 @@ export default function ResultPage() {
                 src={result?.team_photo_url || teamPreview!}
                 alt="Volunteer Team"
                 fill
+                sizes="(max-width: 896px) 100vw, 850px"
                 className="object-cover"
               />
             </div>
@@ -231,7 +239,7 @@ export default function ResultPage() {
                 className="h-28 rounded-[16px] border-2 border-dashed border-[#E8E6E1] flex flex-col items-center justify-center gap-1.5 text-[#9A9894] active:bg-[#E8E6E1] transition-colors overflow-hidden relative"
               >
                 {teamPreview ? (
-                  <Image src={teamPreview} alt="Team" fill className="object-cover" />
+                  <Image src={teamPreview} alt="Team" fill sizes="(max-width: 896px) 50vw, 400px" className="object-cover" />
                 ) : (
                   <>
                     <Camera size={22} />
@@ -245,7 +253,7 @@ export default function ResultPage() {
                 className="h-28 rounded-[16px] border-2 border-dashed border-[#E8E6E1] flex flex-col items-center justify-center gap-1.5 text-[#9A9894] active:bg-[#E8E6E1] transition-colors overflow-hidden relative"
               >
                 {afterPreviews[0] ? (
-                  <Image src={afterPreviews[0]} alt="After" fill className="object-cover" />
+                  <Image src={afterPreviews[0]} alt="After" fill sizes="(max-width: 896px) 50vw, 400px" className="object-cover" />
                 ) : (
                   <>
                     <Sparkles size={22} className="text-[#6B8F71]" />

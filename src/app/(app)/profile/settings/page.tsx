@@ -6,13 +6,13 @@ import PageHeader from '@/components/layout/PageHeader'
 import Button from '@/components/ui/Button'
 import { Input, Textarea } from '@/components/ui/Input'
 import { useAuth } from '@/lib/auth-context'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
+import { useNGOStore } from '@/lib/store'
 import toast from 'react-hot-toast'
 
 export default function SettingsPage() {
   const router = useRouter()
   const { profile, refreshProfile } = useAuth()
-  const supabase = createClient()
 
   const [name, setName] = useState(profile?.name || '')
   const [city, setCity] = useState(profile?.city || '')
@@ -22,19 +22,27 @@ export default function SettingsPage() {
   const handleSave = async () => {
     if (!profile) return
     setLoading(true)
-    const { error } = await supabase.from('profiles').update({
+    const updates = {
       name: name.trim(),
       city: city.trim(),
       bio: bio.trim(),
-    }).eq('id', profile.id)
-
-    if (error) {
-      toast.error('Failed to update profile')
-    } else {
-      await refreshProfile()
-      toast.success('Profile updated!')
-      router.back()
     }
+
+    useNGOStore.getState().updateProfile(updates)
+
+    if (isSupabaseConfigured) {
+      const supabase = createClient()
+      const { error } = await supabase.from('profiles').update(updates).eq('id', profile.id)
+      if (error) {
+        toast.error('Failed to update profile')
+        setLoading(false)
+        return
+      }
+      await refreshProfile()
+    }
+
+    toast.success('Profile updated!')
+    router.back()
     setLoading(false)
   }
 

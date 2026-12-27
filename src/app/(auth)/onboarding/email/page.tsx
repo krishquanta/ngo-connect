@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Mail, ShieldCheck, Sparkles } from 'lucide-react'
 import Button from '@/components/ui/Button'
-import { createClient } from '@/lib/supabase/client'
+import GoogleSignInButton from '@/components/auth/GoogleSignInButton'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/auth-context'
 import toast from 'react-hot-toast'
 
@@ -13,7 +14,13 @@ export default function EmailAuthPage() {
   const { loginAsDemo } = useAuth()
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
-  const supabase = createClient()
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('error') === 'oauth_failed') {
+      toast.error('Google sign-in failed or was cancelled. Please try again.')
+    }
+  }, [])
 
   const isValidEmail = (val: string) => {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim())
@@ -29,7 +36,15 @@ export default function EmailAuthPage() {
     setLoading(true)
     sessionStorage.setItem('otp_email', cleanEmail)
 
+    if (!isSupabaseConfigured) {
+      toast('Code sent! (Demo code: 123456)', { icon: '✉️' })
+      router.push('/onboarding/otp')
+      setLoading(false)
+      return
+    }
+
     try {
+      const supabase = createClient()
       const { error } = await supabase.auth.signInWithOtp({
         email: cleanEmail,
         options: {
@@ -85,6 +100,16 @@ export default function EmailAuthPage() {
           <p className="text-[#9A9894] text-sm leading-relaxed">
             We&apos;ll send you a 6-digit code. Fast, secure, and no password to remember.
           </p>
+        </div>
+
+        {/* Google OAuth */}
+        <div className="space-y-4">
+          <GoogleSignInButton />
+          <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-[#9A9894]">
+            <div className="h-px flex-1 bg-[#E8E6E1]" />
+            <span>or email</span>
+            <div className="h-px flex-1 bg-[#E8E6E1]" />
+          </div>
         </div>
 
         {/* Input Form */}
